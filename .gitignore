@@ -1,0 +1,18 @@
+# Dependencies — Netlify installs these fresh on every deploy
+node_modules/
+
+# Netlify local dev cache
+.netlify
+
+# Environment variable files — NEVER commit these
+.env
+.env.local
+.env.development
+.env.production
+.env.*.local
+*.env
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/

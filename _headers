@@ -1,0 +1,38 @@
+# FlowState — security headers, applied to every response by Netlify's edge.
+# Netlify auto-detects this file at the publish-directory root; no config
+# pointer needed. See ARCHITECTURE.md → "Security headers" for the reasoning
+# behind each directive and the CSP's known trade-off (inline scripts).
+
+/*
+  # Force HTTPS for a full year, including subdomains, and opt into the
+  # browser preload list so even the FIRST request never goes over plain HTTP.
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+
+  # Stop the browser from guessing content types (blocks some XSS vectors
+  # that rely on a misidentified file being executed as script/HTML).
+  X-Content-Type-Options: nosniff
+
+  # No one may frame this site — kills clickjacking outright. FlowState has
+  # no legitimate embed use case.
+  X-Frame-Options: DENY
+
+  # Send the full referrer to our own origin, but only the bare origin
+  # (no path/query) to third parties — avoids leaking match IDs or tokens
+  # in the Referer header of outbound links.
+  Referrer-Policy: strict-origin-when-cross-origin
+
+  # Deny every sensitive browser API by default. FlowState's PWA install
+  # prompt and OAuth popup don't need camera/mic/geolocation/payment access.
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+
+  # Content-Security-Policy — the main XSS containment layer.
+  #
+  # 'unsafe-inline' on script-src/style-src is a known, deliberate trade-off:
+  # FlowState ships as a single static HTML file with one large inline
+  # <script> block and inline style attributes throughout (no build step,
+  # no bundler, no server-side templating to inject nonces per request).
+  # Removing inline-script entirely would require a full rewrite onto a
+  # bundler — tracked as a future hardening step, not a Phase A blocker.
+  # Every other directive is scoped tight: only the specific third-party
+  # origins FlowState actually calls are allowlisted.
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://browser.sentry-cdn.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.sentry.io /ingest /.netlify/functions/*; frame-src https://accounts.google.com; base-uri 'self'; form-action 'self' https://accounts.google.com; object-src 'none'; upgrade-insecure-requests

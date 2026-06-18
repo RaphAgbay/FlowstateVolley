@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>FlowStateVolley — Demo</title>
+<meta name="description" content="See FlowStateVolley in action — real-time momentum tracking, AI match summaries, and per-player analytics for volleyball coaches."/>
+<style>
+  :root {
+    --green:   #1DB954;
+    --lime:    #A6FF4D;
+    --deep:    #0F7A3E;
+    --red:     #ff6b5e;
+    --char:    #0a0a0a;
+    --char-2:  #141414;
+    --char-3:  #1f1f1f;
+    --line:    #2a2a2a;
+    --text:    #ffffff;
+    --dim:     #9a9a9a;
+    --muted:   #6a6a6a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--char);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
+    height: 100%;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Stage frame — centered "video player" canvas. 16:9 on desktop, fills viewport on phones. */
+  .stage {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(1200px 800px at 50% -10%, rgba(29,185,84,0.10), transparent 60%),
+      radial-gradient(900px 600px at 80% 100%, rgba(166,255,77,0.06), transparent 60%),
+      var(--char);
+  }
+  .frame {
+    position: relative;
+    width: min(1180px, 96vw);
+    aspect-ratio: 16 / 9;
+    background: #0c0c0c;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow:
+      0 30px 80px rgba(0,0,0,0.55),
+      0 0 100px rgba(29,185,84,0.08) inset;
+    overflow: hidden;
+  }
+  /* Scene base — each scene is absolute, fades in/out via .show. */
+  .scene {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.6s ease;
+    pointer-events: none;
+  }
+  .scene.show { opacity: 1; pointer-events: auto; }
+
+  /* Captions — bottom-aligned, kinetic typography vibe. */
+  .caption {
+    position: absolute;
+    left: 50%; bottom: 6%;
+    transform: translateX(-50%);
+    font-size: clamp(15px, 2.2vw, 26px);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    background: rgba(10,10,10,0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 10px 22px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08);
+    white-space: nowrap;
+    z-index: 30;
+  }
+  .caption .accent { color: var(--lime); }
+
+  /* Progress bar at top. */
+  .progress-track {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px;
+    background: rgba(255,255,255,0.05);
+    z-index: 40;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--green), var(--lime));
+    box-shadow: 0 0 12px rgba(166,255,77,0.5);
+    transition: width 0.18s linear;
+  }
+
+  /* Top-right controls */
+  .controls {
+    position: absolute; top: 18px; right: 18px;
+    display: flex; gap: 8px;
+    z-index: 50;
+  }
+  .ctl-btn {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px; font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .ctl-btn:hover { background: rgba(255,255,255,0.14); }
+  .ctl-btn.primary {
+    background: var(--green); color: var(--char);
+    border-color: var(--green);
+  }
+  .ctl-btn.primary:hover { background: var(--lime); border-color: var(--lime); }
+
+  /* ─── Scene 1: Logo opening ─── */
+  .scene-logo { flex-direction: column; gap: 18px; }
+  .logo-mark {
+    width: clamp(90px, 13vw, 180px);
+    height: clamp(90px, 13vw, 180px);
+    border-radius: 28px;
+    background: linear-gradient(135deg, var(--green), var(--lime));
+    display: flex; align-items: center; justify-content: center;
+    color: var(--char);
+    box-shadow: 0 0 60px rgba(29,185,84,0.45);
+    transform: scale(0.6); opacity: 0;
+    transition: transform 0.8s cubic-bezier(0.2,0.9,0.3,1.1), opacity 0.5s;
+  }
+  .scene-logo.play .logo-mark { transform: scale(1); opacity: 1; }
+  .logo-text {
+    font-size: clamp(28px, 5vw, 64px);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    opacity: 0; transform: translateY(20px);
+    transition: opacity 0.6s ease 0.25s, transform 0.6s ease 0.25s;
+  }
+  .logo-text .vt { color: var(--lime); }
+  .scene-logo.play .logo-text { opacity: 1; transform: translateY(0); }
+  .logo-sub {
+    font-size: clamp(13px, 1.6vw, 18px);
+    color: var(--dim);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.6s ease 0.55s;
+  }
+  .scene-logo.play .logo-sub { opacity: 1; }
+
+  /* ─── Scene 2: Live match momentum ─── */
+  .scene-match { padding: 4% 6%; gap: 5%; }
+  .match-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr);
+    gap: 4%;
+    width: 100%; height: 100%;
+    align-items: center;
+  }
+  .phone {
+    background: var(--char-2);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    padding: 22px 18px;
+    position: relative;
+    aspect-ratio: 9 / 16;
+    max-height: 84%;
+    margin: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    width: 100%;
+    max-width: 320px;
+  }
+  .phone-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .phone-mark {
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, var(--green), var(--lime));
+    display: flex; align-items: center; justify-content: center;
+  }
+  .phone-name {
+    font-size: 13px; font-weight: 800;
+    letter-spacing: -0.01em;
+    margin-left: 8px;
+    flex: 1;
+  }
+  .phone-set {
+    font-size: 9px; font-weight: 700;
+    color: var(--dim);
+    letter-spacing: 0.1em;
+  }
+  .score-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 12px 0 16px;
+  }
+  .score-tile {
+    background: var(--char-3);
+    border-radius: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    transition: all 0.5s;
+  }
+  .score-tile.us.scoring { border-color: var(--green); box-shadow: 0 0 18px rgba(29,185,84,0.35); }
+  .score-tile.them.scoring { border-color: var(--red); box-shadow: 0 0 18px rgba(255,107,94,0.35); }
+  .score-team {
+    font-size: 9px; font-weight: 700;
+    color: var(--dim); letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .score-num {
+    font-size: 38px; font-weight: 900; letter-spacing: -0.04em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+    margin-top: 2px;
+    transition: color 0.3s;
+  }
+  .score-tile.us .score-num { color: var(--green); }
+  .score-tile.them .score-num { color: var(--red); }
+  .momentum-block {
+    margin: 14px 0 6px;
+  }
+  .momentum-label {
+    display: flex; justify-content: space-between;
+    font-size: 9px; font-weight: 700;
+    color: var(--dim); letter-spacing: 0.1em;
+    margin-bottom: 6px;
+  }
+  .momentum-track {
+    height: 14px;
+    background: linear-gradient(90deg, rgba(255,107,94,0.2), rgba(255,255,255,0.05) 50%, rgba(29,185,84,0.2));
+    border-radius: 7px;
+    overflow: hidden;
+    position: relative;
+  }
+  .momentum-fill {
+    position: absolute; top: 0; left: 50%;
+    width: 0%; height: 100%;
+    transform-origin: left;
+    background: linear-gradient(90deg, var(--green), var(--lime));
+    border-radius: 0 7px 7px 0;
+    transition: width 0.6s cubic-bezier(0.2,0.9,0.3,1.1), background 0.5s;
+    box-shadow: 0 0 12px rgba(166,255,77,0.4);
+  }
+  .momentum-fill.neg {
+    transform-origin: right;
+    background: linear-gradient(270deg, var(--red), #f08e84);
+    box-shadow: 0 0 12px rgba(255,107,94,0.4);
+  }
+  .momentum-pct {
+    font-size: 12px; font-weight: 800;
+    text-align: center; margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .run-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(166,255,77,0.12);
+    border: 1px solid rgba(166,255,77,0.3);
+    color: var(--lime);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 10px; font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-top: 10px;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .run-chip.visible { opacity: 1; }
+  .phone-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .btn-row {
+    height: 36px;
+    border-radius: 10px;
+    border: none;
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+  }
+  .btn-row.we   { background: var(--green); color: var(--char); }
+  .btn-row.they { background: var(--char-3); color: var(--text); border: 1px solid var(--line); }
+
+  /* Right column commentary in Scene 2 */
+  .match-commentary {
+    display: flex; flex-direction: column;
+    justify-content: center; gap: 18px;
+  }
+  .commentary-title {
+    font-size: clamp(22px, 3.5vw, 44px);
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  .commentary-title .hl { color: var(--lime); }
+  .commentary-sub {
+    font-size: clamp(13px, 1.5vw, 18px);
+    color: var(--dim);
+    line-height: 1.5;
+    max-width: 520px;
+  }
+  .commentary-bullets { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 10px; }
+  .commentary-bullets li {
+    font-size: clamp(12px, 1.4vw, 16px);
+    color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .commentary-bullets li::before {
+    content: ''; display: inline-block;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+  }
+
+  /* ─── Scene 3: AI summary ─── */
+  .scene-ai .ai-card {
+    width: min(720px, 80%);
+    background: var(--char-2);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 28px 30px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  .ai-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ai-icon {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--green), var(--lime));
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; color: var(--char); font-size: 16px;
+  }
+  .ai-title {
+    font-size: 18px; font-weight: 900; letter-spacing: -0.01em;
+  }
+  .ai-sub {
+    font-size: 10px; color: var(--dim); font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .ai-tabs {
+    display: flex; gap: 6px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .ai-tab {
+    font-size: 10px; font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--dim);
+    background: transparent;
+  }
+  .ai-tab.active {
+    background: rgba(29,185,84,0.12);
+    border-color: var(--green);
+    color: var(--green);
+  }
+  .ai-chips {
+    display: flex; gap: 8px; margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .ai-chip {
+    font-size: 11px; color: var(--dim);
+    background: var(--char-3);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    border-radius: 8px;
+  }
+  .ai-chip b { color: var(--text); font-weight: 800; margin-left: 4px; }
+  .ai-text {
+    font-size: clamp(13px, 1.5vw, 16px);
+    line-height: 1.65;
+    color: var(--text);
+    min-height: 6em;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .ai-text .typed {
+    display: inline;
+  }
+  .ai-text .cursor {
+    display: inline-block;
+    width: 2px; height: 1em;
+    background: var(--lime);
+    vertical-align: text-bottom;
+    margin-left: 2px;
+    animation: blink 0.8s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .ai-foot {
+    font-size: 9px; color: var(--muted);
+    letter-spacing: 0.06em;
+    margin-top: 12px;
+  }
+
+  /* ─── Scene 4: Per-player leaderboard ─── */
+  .scene-players .roster-card {
+    width: min(640px, 80%);
+    background: var(--char-2);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px 28px;
+  }
+  .roster-title {
+    font-size: clamp(18px, 2.4vw, 24px);
+    font-weight: 900; letter-spacing: -0.02em;
+    margin-bottom: 4px;
+  }
+  .roster-sub {
+    font-size: 11px; color: var(--dim); letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 16px;
+  }
+  .lb-header, .lb-row {
+    display: grid;
+    grid-template-columns: 22px 1fr 36px 36px 36px 50px;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .lb-header {
+    font-size: 10px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    font-weight: 700;
+  }
+  .lb-row {
+    background: var(--char-3);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    opacity: 0;
+    transform: translateX(-12px);
+    transition: opacity 0.4s, transform 0.4s;
+  }
+  .lb-row.visible {
+    opacity: 1; transform: translateX(0);
+  }
+  .lb-row .rank { color: var(--muted); font-family: ui-monospace, monospace; }
+  .lb-row .name { font-weight: 700; color: var(--text); }
+  .lb-row .num  { color: var(--muted); font-size: 10px; margin-right: 4px; }
+  .lb-row .stat { text-align: center; font-family: ui-monospace, monospace; }
+  .lb-row .stat.hi { color: var(--lime); font-weight: 800; }
+  .lb-row .pass { text-align: center; font-family: ui-monospace, monospace; color: var(--green); font-weight: 700; }
+  .lb-row .eff  { text-align: right; font-family: ui-monospace, monospace; color: var(--green); font-weight: 700; }
+
+  /* ─── Scene 5: CTA ─── */
+  .scene-cta { flex-direction: column; gap: 22px; padding: 0 6%; }
+  .cta-title {
+    font-size: clamp(30px, 5.5vw, 68px);
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    text-align: center;
+    line-height: 1.0;
+    max-width: 900px;
+  }
+  .cta-title .hl { color: var(--lime); }
+  .cta-sub {
+    font-size: clamp(14px, 1.8vw, 20px);
+    color: var(--dim);
+    max-width: 600px;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .cta-button {
+    padding: 16px 40px;
+    background: linear-gradient(135deg, var(--green), var(--lime));
+    color: var(--char);
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: clamp(15px, 1.8vw, 20px);
+    font-weight: 900;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    text-decoration: none;
+    box-shadow: 0 12px 40px rgba(29,185,84,0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+    display: inline-block;
+  }
+  .cta-button:hover { transform: translateY(-2px); box-shadow: 0 18px 50px rgba(29,185,84,0.55); }
+  .cta-url {
+    font-size: 13px; color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* Volleyball SVG mark */
+  .vb-svg { width: 56%; height: 56%; }
+  .phone-mark .vb-svg { width: 64%; height: 64%; }
+
+  /* Mobile tweaks */
+  @media (max-width: 700px) {
+    .match-grid { grid-template-columns: 1fr; gap: 4%; }
+    .match-commentary { display: none; }   /* phone is the whole show */
+    .ai-text { font-size: 13px; }
+    .caption { white-space: normal; max-width: 90%; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="frame" id="frame">
+
+    <!-- Progress bar -->
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="ctl-btn" id="replayBtn" style="display:none;" onclick="restartDemo()">Replay</button>
+      <a class="ctl-btn primary" href="https://flowstatevolley.com" target="_blank" rel="noopener">Try Live</a>
+    </div>
+
+    <!-- ─── SCENE 1: Logo ─── -->
+    <div class="scene scene-logo" id="scene1">
+      <div class="logo-mark">
+        <svg class="vb-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4"/>
+          <path d="M12 12a12.6 12.6 0 0 1-8.7 5"/>
+          <path d="M16.8 13.6a16.55 16.55 0 0 1-9 7.5"/>
+          <path d="M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10"/>
+          <path d="M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"/>
+        </svg>
+      </div>
+      <div class="logo-text">flowstate<span class="vt">volley</span></div>
+      <div class="logo-sub">Momentum Wins Matches</div>
+    </div>
+
+    <!-- ─── SCENE 2: Live match ─── -->
+    <div class="scene scene-match" id="scene2">
+      <div class="match-grid">
+
+        <!-- Phone mock -->
+        <div class="phone">
+          <div class="phone-header">
+            <div style="display:flex;align-items:center;">
+              <div class="phone-mark">
+                <svg class="vb-svg" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4"/>
+                  <path d="M12 12a12.6 12.6 0 0 1-8.7 5"/>
+                  <path d="M16.8 13.6a16.55 16.55 0 0 1-9 7.5"/>
+                  <path d="M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10"/>
+                  <path d="M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"/>
+                </svg>
+              </div>
+              <div class="phone-name">FlowState</div>
+            </div>
+            <div class="phone-set">SET 1 · ROT 3</div>
+          </div>
+
+          <div class="score-row">
+            <div class="score-tile us" id="usTile">
+              <div class="score-team">Frida</div>
+              <div class="score-num" id="usScore">0</div>
+            </div>
+            <div class="score-tile them" id="themTile">
+              <div class="score-team">Bulldogs</div>
+              <div class="score-num" id="themScore">0</div>
+            </div>
+          </div>
+
+          <div class="momentum-block">
+            <div class="momentum-label"><span>MOMENTUM</span><span id="momentumPct">50</span></div>
+            <div class="momentum-track">
+              <div class="momentum-fill" id="momentumFill"></div>
+            </div>
+          </div>
+
+          <div class="run-chip" id="runChip">RUN × <span id="runCount">0</span></div>
+
+          <div class="phone-buttons">
+            <button class="btn-row we">WE WON</button>
+            <button class="btn-row they">THEY WON</button>
+          </div>
+        </div>
+
+        <!-- Commentary -->
+        <div class="match-commentary">
+          <div class="commentary-title">Every rally. <span class="hl">Every shift.</span></div>
+          <div class="commentary-sub">
+            Tap one button. The momentum engine recomputes scoring runs, side-out efficiency,
+            rotation advantage, and pressure weight in real time.
+          </div>
+          <ul class="commentary-bullets">
+            <li>One-tap rally logging</li>
+            <li>Live momentum graph with run detection</li>
+            <li>Automatic rotation tracking</li>
+            <li>Side-out efficiency by rotation</li>
+          </ul>
+        </div>
+      </div>
+      <div class="caption" id="cap2">Track momentum <span class="accent">as it happens.</span></div>
+    </div>
+
+    <!-- ─── SCENE 3: AI summary ─── -->
+    <div class="scene scene-ai" id="scene3">
+      <div class="ai-card">
+        <div class="ai-head">
+          <div class="ai-icon">✦</div>
+          <div>
+            <div class="ai-title">AI Match Summary</div>
+            <div class="ai-sub">Powered by Velorithm Systems</div>
+          </div>
+        </div>
+        <div class="ai-tabs">
+          <span class="ai-tab active">Coach Report</span>
+          <span class="ai-tab">Player Focus</span>
+          <span class="ai-tab">Family Recap</span>
+          <span class="ai-tab">Recruiting</span>
+        </div>
+        <div class="ai-chips">
+          <div class="ai-chip">Kills <b>14</b></div>
+          <div class="ai-chip">Aces <b>4</b></div>
+          <div class="ai-chip">Blks <b>3</b></div>
+          <div class="ai-chip">Hit% <b>+31.2%</b></div>
+          <div class="ai-chip">SO% <b>67.4%</b></div>
+        </div>
+        <div class="ai-text" id="aiText"><span class="typed" id="aiTyped"></span><span class="cursor"></span></div>
+        <div class="ai-foot">GENERATED IN 2.4S · 412 TOKENS · CLAUDE SONNET 4.6</div>
+      </div>
+      <div class="caption" id="cap3">Auto-written reports for <span class="accent">coaches, players, parents, recruiters.</span></div>
+    </div>
+
+    <!-- ─── SCENE 4: Player leaderboard ─── -->
+    <div class="scene scene-players" id="scene4">
+      <div class="roster-card">
+        <div class="roster-title">Live player leaderboard</div>
+        <div class="roster-sub">Frida · vs Bulldogs · Set 3</div>
+        <div class="lb-header">
+          <div></div><div>Player</div>
+          <div style="text-align:center">K</div>
+          <div style="text-align:center">B</div>
+          <div style="text-align:center">PASS</div>
+          <div style="text-align:right">Eff</div>
+        </div>
+        <div id="leaderboardRows">
+          <div class="lb-row" data-i="1"><div class="rank">1</div><div class="name"><span class="num">#7</span>Emily</div><div class="stat hi">14</div><div class="stat">3</div><div class="pass">2.6</div><div class="eff">+38%</div></div>
+          <div class="lb-row" data-i="2"><div class="rank">2</div><div class="name"><span class="num">#11</span>Maya</div><div class="stat">8</div><div class="stat">2</div><div class="pass">2.4</div><div class="eff">+24%</div></div>
+          <div class="lb-row" data-i="3"><div class="rank">3</div><div class="name"><span class="num">#3</span>Sara</div><div class="stat">5</div><div class="stat">1</div><div class="pass">2.8</div><div class="eff">+18%</div></div>
+          <div class="lb-row" data-i="4"><div class="rank">4</div><div class="name"><span class="num">#22</span>Jenny</div><div class="stat">4</div><div class="stat">5</div><div class="pass">2.1</div><div class="eff">+12%</div></div>
+          <div class="lb-row" data-i="5"><div class="rank">5</div><div class="name"><span class="num">#14</span>Aria</div><div class="stat">2</div><div class="stat">0</div><div class="pass">2.9</div><div class="eff">—</div></div>
+        </div>
+      </div>
+      <div class="caption" id="cap4">Per-player attribution. <span class="accent">Pass + Kill, separated.</span></div>
+    </div>
+
+    <!-- ─── SCENE 5: CTA ─── -->
+    <div class="scene scene-cta" id="scene5">
+      <div class="cta-title">Built for clubs. <span class="hl">Built for coaches.</span></div>
+      <div class="cta-sub">FlowStateVolley turns the chaos of a live match into clarity — momentum, players, summaries, decisions.</div>
+      <a class="cta-button" href="https://flowstatevolley.com" target="_blank" rel="noopener">Try FlowStateVolley free →</a>
+      <div class="cta-url">FlowStateVolley.com</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+// Demo orchestration. Each scene declares its duration (ms) and
+// an optional setup function that runs when the scene starts.
+// The progress bar advances proportionally across the full timeline.
+// Total runtime ≈ 60 seconds, then a Replay button surfaces.
+// ─────────────────────────────────────────────────────────────
+
+const SCENES = [
+  { id: 'scene1', ms: 6000,  setup: setupLogo,    teardown: teardownLogo },
+  { id: 'scene2', ms: 18000, setup: setupMatch,   teardown: null },
+  { id: 'scene3', ms: 14000, setup: setupAi,      teardown: null },
+  { id: 'scene4', ms: 11000, setup: setupPlayers, teardown: null },
+  { id: 'scene5', ms: 8000,  setup: null,         teardown: null }
+];
+const TOTAL = SCENES.reduce((s, sc) => s + sc.ms, 0);
+
+let demoTimer = null;
+let progressTimer = null;
+let started = 0;
+
+function show(id)   { document.getElementById(id).classList.add('show'); }
+function hide(id)   { document.getElementById(id).classList.remove('show'); }
+
+function setupLogo() {
+  const s = document.getElementById('scene1');
+  // Trigger child entrance animations via .play after a frame.
+  requestAnimationFrame(() => s.classList.add('play'));
+}
+function teardownLogo() { document.getElementById('scene1').classList.remove('play'); }
+
+// Live match — simulated 25-rally arc.
+function setupMatch() {
+  const usEl     = document.getElementById('usScore');
+  const themEl   = document.getElementById('themScore');
+  const fill     = document.getElementById('momentumFill');
+  const pct      = document.getElementById('momentumPct');
+  const runChip  = document.getElementById('runChip');
+  const runCt    = document.getElementById('runCount');
+  const usTile   = document.getElementById('usTile');
+  const themTile = document.getElementById('themTile');
+
+  // 25-rally script — winners encoded. Builds a 5-run + comeback shape.
+  // ('u' = we won, 't' = they won)
+  const script = ['u','u','t','u','u','u','u','u','t','t','u','t','u','u','t','u','u','u','u','t','u','u','u','u','u'];
+  let us = 0, them = 0, run = 0, runSide = null, momentum = 50;
+  let i = 0;
+
+  function next() {
+    if (i >= script.length) return;
+    const w = script[i++];
+    if (w === 'u') {
+      us++; if (runSide === 'u') run++; else { run = 1; runSide = 'u'; }
+      momentum = Math.min(96, momentum + (5 + run * 0.8));
+      usTile.classList.add('scoring'); themTile.classList.remove('scoring');
+    } else {
+      them++; if (runSide === 't') run++; else { run = 1; runSide = 't'; }
+      momentum = Math.max(8, momentum - (5 + run * 0.8));
+      themTile.classList.add('scoring'); usTile.classList.remove('scoring');
+    }
+    usEl.textContent = us;
+    themEl.textContent = them;
+    pct.textContent = Math.round(momentum);
+    const isPositive = momentum >= 50;
+    fill.classList.toggle('neg', !isPositive);
+    fill.style.width = Math.abs(momentum - 50) + '%';
+    if (run >= 3) {
+      runChip.classList.add('visible');
+      runCt.textContent = run;
+    } else {
+      runChip.classList.remove('visible');
+    }
+
+    setTimeout(() => {
+      usTile.classList.remove('scoring');
+      themTile.classList.remove('scoring');
+    }, 380);
+  }
+
+  // Drip the rallies across ~16 seconds (leaves a 2s tail to settle).
+  const tickEvery = Math.floor(16000 / script.length);
+  const intervalId = setInterval(() => {
+    if (i >= script.length) { clearInterval(intervalId); return; }
+    next();
+  }, tickEvery);
+  // store on scene element so we can clear if user replays
+  document.getElementById('scene2')._tick = intervalId;
+}
+
+// AI summary — typewriter effect across the coach report.
+function setupAi() {
+  const target = document.getElementById('aiTyped');
+  target.textContent = '';
+  const text =
+    "Frida recovered from a slow first set and dominated defensively in the final two sets. " +
+    "Emily Chen led the offense with 14 kills while the team improved side-out efficiency from " +
+    "48% to 67% after the second timeout. Rotation 3 was the standout, going +6 in points after " +
+    "the lineup tweak. Recommend continuing to feed Emily on cross-court swings against right-side blocking.";
+  let i = 0;
+  const speed = Math.max(18, Math.floor(11000 / text.length));  // finishes within scene
+  const id = setInterval(() => {
+    if (i >= text.length) { clearInterval(id); return; }
+    target.textContent += text.charAt(i++);
+  }, speed);
+  document.getElementById('scene3')._tick = id;
+}
+
+// Roster — stagger-reveal each row, then increment one stat to feel live.
+function setupPlayers() {
+  const rows = document.querySelectorAll('#leaderboardRows .lb-row');
+  rows.forEach((r) => r.classList.remove('visible'));
+  rows.forEach((r, idx) => {
+    setTimeout(() => r.classList.add('visible'), 180 + idx * 260);
+  });
+}
+
+function runScene(idx) {
+  if (idx >= SCENES.length) {
+    document.getElementById('replayBtn').style.display = '';
+    return;
+  }
+  // Hide all, then show current
+  SCENES.forEach(s => hide(s.id));
+  show(SCENES[idx].id);
+  if (SCENES[idx].setup) SCENES[idx].setup();
+  demoTimer = setTimeout(() => {
+    if (SCENES[idx].teardown) SCENES[idx].teardown();
+    // Clear any per-scene tick interval the setup may have stored.
+    const el = document.getElementById(SCENES[idx].id);
+    if (el && el._tick) { clearInterval(el._tick); el._tick = null; }
+    runScene(idx + 1);
+  }, SCENES[idx].ms);
+}
+
+function startProgress() {
+  const fill = document.getElementById('progressFill');
+  started = performance.now();
+  function tick() {
+    const elapsed = performance.now() - started;
+    const pct = Math.min(100, (elapsed / TOTAL) * 100);
+    fill.style.width = pct + '%';
+    if (pct < 100) progressTimer = requestAnimationFrame(tick);
+  }
+  progressTimer = requestAnimationFrame(tick);
+}
+
+function startDemo() {
+  document.getElementById('replayBtn').style.display = 'none';
+  startProgress();
+  runScene(0);
+}
+
+function restartDemo() {
+  if (demoTimer) clearTimeout(demoTimer);
+  if (progressTimer) cancelAnimationFrame(progressTimer);
+  // Clear any lingering per-scene intervals
+  SCENES.forEach(s => {
+    const el = document.getElementById(s.id);
+    if (el && el._tick) { clearInterval(el._tick); el._tick = null; }
+    el.classList.remove('show', 'play');
+  });
+  document.getElementById('progressFill').style.width = '0%';
+  // Reset state
+  document.getElementById('usScore').textContent = '0';
+  document.getElementById('themScore').textContent = '0';
+  document.getElementById('momentumFill').style.width = '0%';
+  document.getElementById('momentumFill').classList.remove('neg');
+  document.getElementById('momentumPct').textContent = '50';
+  document.getElementById('runChip').classList.remove('visible');
+  document.getElementById('aiTyped').textContent = '';
+  startDemo();
+}
+
+// Wait for first paint, then kick off.
+window.addEventListener('load', () => setTimeout(startDemo, 250));
+</script>
+</body>
+</html>

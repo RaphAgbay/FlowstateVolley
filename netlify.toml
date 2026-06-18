@@ -1,0 +1,35 @@
+[build]
+  command = "node build.js"
+
+# "/" is served by index.html directly (Netlify's default static-file
+# behavior — no redirect needed). index.html is the marketing landing page;
+# it only forwards to /app when it detects an OAuth callback in the URL
+# (access_token in the hash, or ?code=/?error= in the query string).
+#
+# The live app itself lives at /app so a visitor who lands cold always sees
+# the explainer first, never the bare scoring UI.
+[[redirects]]
+  from = "/app"
+  to   = "/flowstate-live-match-mockup.html"
+  status = 200
+
+# PostHog reverse proxy — keeps analytics working past ad-blockers.
+# /ingest/static/* → PostHog asset CDN
+# /ingest/*        → PostHog ingestion endpoint
+[[redirects]]
+  from   = "/ingest/static/*"
+  to     = "https://us-assets.i.posthog.com/static/:splat"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "/ingest/*"
+  to     = "https://us.i.posthog.com/:splat"
+  status = 200
+  force  = true
+
+# Security headers live in /_headers (single source of truth — see that
+# file for the full list and the reasoning behind each directive).
+
+[functions]
+  directory = "netlify/functions"

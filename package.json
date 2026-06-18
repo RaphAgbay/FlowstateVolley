@@ -1,0 +1,11 @@
+{
+  "name": "flowstate-volley",
+  "private": true,
+  "scripts": {
+    "audit": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "posthog-js": "^1.380.1",
+    "@sentry/node": "^10.58.0"
+  }
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 920" role="img" aria-label="FlowState — Momentum Tracker">
+  <title>FlowState — Momentum Tracker</title>
+
+  <!-- Brand background: teal-green plate. Matches the uploaded logo. -->
+  <rect width="800" height="920" fill="#2D8F73"/>
+
+  <!-- Halftone ring: four overlapping dashed circles at slightly varied
+       radii produce the dotted-spray effect from the source artwork
+       without hand-placing every dot. stroke-linecap='round' turns each
+       dash into a small disc. -->
+  <g stroke="#0F2A23" fill="none" stroke-linecap="round">
+    <circle cx="400" cy="460" r="285" stroke-width="3"   stroke-dasharray="0.4 9"/>
+    <circle cx="400" cy="460" r="278" stroke-width="2.4" stroke-dasharray="0.4 7"/>
+    <circle cx="400" cy="460" r="271" stroke-width="2"   stroke-dasharray="0.4 6"/>
+    <circle cx="400" cy="460" r="264" stroke-width="1.6" stroke-dasharray="0.4 5"/>
+  </g>
+
+  <!-- Volleyball mark (Lucide-style line art), centered above the wordmark. -->
+  <g transform="translate(400 360) scale(5.2) translate(-12 -12)" stroke="#0F2A23" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <path d="M11.1 7.1a16.55 16.55 0 0 1 10.9 4"/>
+    <path d="M12 12a12.6 12.6 0 0 1-8.7 5"/>
+    <path d="M16.8 13.6a16.55 16.55 0 0 1-9 7.5"/>
+    <path d="M20.7 17a12.8 12.8 0 0 0-8.7-5 13.3 13.3 0 0 1 0-10"/>
+    <path d="M6.3 3.8a16.55 16.55 0 0 0 1.9 11.5"/>
+  </g>
+
+  <!-- Wordmark. -apple-system / SF Pro fallback chain matches modern web app conventions. -->
+  <text x="400" y="600" text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif"
+        font-weight="800" font-size="72" letter-spacing="-2"
+        fill="#0F2A23">flowstate</text>
+  <text x="400" y="650" text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif"
+        font-weight="500" font-size="36" letter-spacing="0.5"
+        fill="#0F2A23">Momentum Tracker</text>
+</svg>

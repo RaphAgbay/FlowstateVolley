@@ -1,0 +1,31 @@
+# FlowState — automated dependency vulnerability scanning.
+#
+# Activates the moment this repo is pushed to GitHub (Dependabot is a
+# GitHub-native feature — no separate account or billing needed on the
+# free tier). It opens a PR automatically whenever a dependency has a
+# known CVE, with the patched version pre-applied.
+#
+# Two ecosystems to watch:
+#   1. npm        — netlify/functions' @sentry/node, posthog-js, etc.
+#   2. github-actions — if/when CI workflows are added under .github/workflows
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "ci"
